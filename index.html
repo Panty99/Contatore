@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta name="claude:search" content="Un'app contatore (tally counter) per il telefono: numero grande al centro e due grandi pulsanti meno e più in basso. Si possono creare più contatori, ognuno con nome, colore, valore al reset, passo di aumento e diminuzione, minimo, massimo e pulsanti rapidi personalizzati. Tema scuro con colori accesi, simile alle app Counter di Android.">
+<meta name="claude:search" content="Un'app contatore (tally counter) per il telefono: numero grande al centro e due grandi pulsanti meno e più in basso. Ogni contatore ha anche un contatore piccolo opzionale (ad esempio per le consegne lontane). Si possono creare più contatori, ognuno con nome, colore, valore al reset, passo di aumento e diminuzione, minimo, massimo e pulsanti rapidi personalizzati. Tema scuro con colori accesi, simile alle app Counter di Android.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,200..700&display=swap" rel="stylesheet">
 <style>
@@ -81,6 +81,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
 .menu button{display:block;width:100%;text-align:left;padding:12px 18px;min-height:46px}
 .menu button:active{background:color-mix(in srgb,var(--ink) 10%,transparent)}
 .menu .del{color:#e2574c}
+.sub{display:flex;gap:6px;justify-content:center;margin:0 16px 12px}
+.sub[hidden]{display:none}
+.sub button{height:56px;border:1.5px solid var(--c);border-radius:18px;display:flex;align-items:center;gap:10px;padding:0 16px;font-weight:500}
+.sub #subMinus{width:56px;justify-content:center;padding:0;font-size:24px;color:var(--mut)}
+.sub #subPlus{flex:1;max-width:320px;justify-content:space-between;text-align:left;line-height:1.25}
+.sub #subPlus:active,.sub #subMinus:active{background:color-mix(in srgb,var(--c) 30%,transparent)}
+.sub b{font-size:28px;font-weight:400;font-variant-numeric:tabular-nums;color:var(--c);min-width:2ch;text-align:right}
+.sub small{color:var(--mut);font-size:13px;font-weight:400}
 .toast{position:fixed;left:50%;bottom:calc(240px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;display:none;align-items:center;gap:14px;z-index:9;white-space:nowrap}
 .toast.on{display:flex}
 .toast button{color:var(--acc);font-weight:700}
@@ -102,6 +110,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
   <div class="ttl" id="ttl"></div>
   <div class="num" id="num">0</div>
   <div class="qa" id="qa"></div>
+  <div class="sub" id="sub">
+    <button id="subMinus" aria-label="Togli una lontana">−</button>
+    <button id="subPlus"><span><span id="subName">Lontane</span><br><small>tocca: +1 lontana</small></span><b id="subVal">0</b></button>
+  </div>
   <div class="pad">
     <button id="minus" aria-label="Diminuisci"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button>
     <button id="plus" aria-label="Aumenta"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button>
@@ -144,6 +156,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-of
     <div class="f"><label for="fDec">Diminuisci di</label><input id="fDec" inputmode="numeric"></div>
     <div class="f"><label for="fMin">Valore minimo</label><input id="fMin" inputmode="numeric" placeholder="Nessuno"></div>
     <div class="f"><label for="fMax">Valore massimo</label><input id="fMax" inputmode="numeric" placeholder="Nessuno"></div>
+    <div class="f"><label for="fSubN">Contatore piccolo</label><input id="fSubN" maxlength="20" placeholder="Lontane"></div>
+    <div class="f"><label for="fSubOn">Mostra</label><input id="fSubOn" type="checkbox" style="width:32px;height:32px;margin:16px 0 0 16px;accent-color:var(--acc)"></div>
     <div class="f w"><label for="fAct">Azioni</label><input id="fAct" placeholder="Es. 10 -50 100"><p class="hint">Numeri separati da spazio: diventano pulsanti rapidi sotto il numero.</p></div>
     <p class="err" id="err"></p>
   </form>
@@ -157,9 +171,10 @@ const $=id=>document.getElementById(id);
 let st={list:[],vib:true}, cur=null, editing=null, editColor=COLORS[0], undoVal=null, tt=null;
 
 function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.list))st=s}catch(e){}
-  if(!st.list.length)st.list=[mk('Contatore',5,10)]}
+  if(!st.list.length)st.list=[mk('Contatore',5,10)];
+  for(const c of st.list){c.sub??=0;c.subOn??=true;c.subName??='Lontane'}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
-function mk(name,v=0,r=0){return{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,v,r,col:COLORS[0],tags:'',inc:1,dec:1,min:null,max:null,act:[]}}
+function mk(name,v=0,r=0){return{id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,v,r,col:COLORS[0],tags:'',inc:1,dec:1,min:null,max:null,act:[],sub:0,subOn:true,subName:'Lontane'}}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Number.isInteger(n)?String(n):String(+n.toFixed(4));
 function show(v){for(const s of document.querySelectorAll('.view'))s.classList.toggle('on',s.id===v);$('menu').classList.remove('on')}
@@ -167,7 +182,7 @@ function buzz(ms=12){if(st.vib)try{navigator.vibrate&&navigator.vibrate(ms)}catc
 
 function renderList(){
   $('list').innerHTML=st.list.length?st.list.map(c=>`<div class="row" data-id="${c.id}">
-    <div class="nm" data-open>${esc(c.name)}${c.tags?`<small>${esc(c.tags)}</small>`:''}</div>
+    <div class="nm" data-open>${esc(c.name)}${(c.tags||c.subOn)?`<small>${[c.subOn?esc(c.subName)+': '+fmt(c.sub):'',esc(c.tags)].filter(Boolean).join(' · ')}</small>`:''}</div>
     <div class="vl" data-open>${fmt(c.v)}</div>
     <button class="pm" style="background:${c.col}" data-step="1" aria-label="Aumenta">+</button></div>`).join('')
     :'<p class="empty">Nessun contatore. Tocca “Nuovo” per crearne uno.</p>';
@@ -187,6 +202,7 @@ function renderCount(){
   const s=fmt(c.v),n=$('num');n.textContent=s;
   n.style.fontSize=`clamp(80px,${Math.min(62,150/Math.max(1,s.length))}vw,${s.length<4?340:220}px)`;
   $('qa').innerHTML=c.act.map(a=>`<button data-a="${a}">${a>0?'+':''}${fmt(a)}</button>`).join('');
+  $('sub').hidden=!c.subOn;$('subName').textContent=c.subName;$('subVal').textContent=fmt(c.sub);$('subMinus').disabled=c.sub<=0;
   $('minus').disabled=c.min!=null&&c.v<=c.min;
   $('plus').disabled=c.max!=null&&c.v>=c.max;
   $('menu').querySelector('[data-m=vib]').textContent='Vibrazione: '+(st.vib?'sì':'no');
@@ -204,9 +220,11 @@ $('minus').onclick=()=>change(cur,-cur.dec);
 $('num').onclick=()=>change(cur,cur.inc);
 $('qa').onclick=e=>{const b=e.target.closest('[data-a]');if(b)change(cur,+b.dataset.a)};
 $('back').onclick=()=>{renderList();show('vList');try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}};
-$('reset').onclick=()=>{if(cur.v===cur.r)return;undoVal=cur.v;cur.v=cur.r;save();renderCount();toast('Contatore azzerato a '+fmt(cur.r))};
+$('reset').onclick=()=>{if(cur.v===cur.r&&!cur.sub)return;undoVal={v:cur.v,sub:cur.sub};cur.v=cur.r;cur.sub=0;save();renderCount();toast('Contatore azzerato a '+fmt(cur.r))};
+$('subPlus').onclick=()=>{cur.sub++;save();renderCount();buzz(30)};
+$('subMinus').onclick=()=>{if(cur.sub>0){cur.sub--;save();renderCount();buzz()}};
 function toast(m){$('tmsg').textContent=m;$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),4000)}
-$('undo').onclick=()=>{if(undoVal!=null){cur.v=undoVal;undoVal=null;save();renderCount()}$('toast').classList.remove('on')};
+$('undo').onclick=()=>{if(undoVal!=null){cur.v=undoVal.v;cur.sub=undoVal.sub;undoVal=null;save();renderCount()}$('toast').classList.remove('on')};
 $('full').onclick=async()=>{try{document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen()}catch(e){toast('Schermo intero non disponibile qui')}};
 $('more').onclick=e=>{e.stopPropagation();$('menu').classList.toggle('on')};
 document.addEventListener('click',e=>{if(!e.target.closest('#menu'))$('menu').classList.remove('on')});
@@ -231,7 +249,7 @@ function openEdit(c,isNew){
   $('fName').value=c.name;$('fVal').value=fmt(c.v);$('fRes').value=fmt(c.r);$('fTag').value=c.tags;
   $('fInc').value=fmt(c.inc);$('fDec').value=fmt(c.dec);
   $('fMin').value=c.min==null?'':fmt(c.min);$('fMax').value=c.max==null?'':fmt(c.max);
-  $('fAct').value=c.act.map(fmt).join(' ');$('err').textContent='';
+  $('fAct').value=c.act.map(fmt).join(' ');$('fSubN').value=c.subName;$('fSubOn').checked=c.subOn;$('err').textContent='';
   editColor=c.col;renderCols();show('vEdit');
 }
 function renderCols(){
@@ -253,7 +271,7 @@ function saveEdit(e){
   else if(mn!=null&&mx!=null&&mn>mx)err='Il valore minimo non può superare il massimo.';
   if(err){$('err').textContent=err;return}
   const c=editing.c,clamp=x=>Math.min(mx??Infinity,Math.max(mn??-Infinity,x));
-  Object.assign(c,{name:$('fName').value.trim()||'Contatore',v:clamp(v),r:clamp(r),tags:$('fTag').value.trim(),inc,dec,min:mn,max:mx,act:act.slice(0,8),col:editColor});
+  Object.assign(c,{name:$('fName').value.trim()||'Contatore',v:clamp(v),r:clamp(r),tags:$('fTag').value.trim(),inc,dec,min:mn,max:mx,act:act.slice(0,8),col:editColor,subName:$('fSubN').value.trim()||'Lontane',subOn:$('fSubOn').checked});
   save();open(c);
 }
 $('esave').onclick=saveEdit;$('form').onsubmit=saveEdit;
